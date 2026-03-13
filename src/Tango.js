@@ -1,5 +1,8 @@
-var util = require  ( "util" ) ;
-var path = require  ( "path" ) ;
+const util = require  ( "util" ) ;
+const path = require  ( "path" ) ;
+const tangoDate = require ( './tango-date' ) ;
+const tangoConfig = require ( './tango-config' ) ;
+const tangoSerialize = require ( './tango-serialize' ) ;
 if ( ! String.prototype.contains )
 {
   /*
@@ -67,35 +70,9 @@ if ( ! Array.remove )
  * @constructor
  * Description
  */
-var TangoClass = function()
+const TangoClass = function()
 {
   this.jsClassName = "TangoClass" ;
-  this._monthNames = {} ;
-  this._monthNames["en"] = new Array (
-    'January',   'February', 'March',    'April'
-  , 'May',       'June',     'July',     'August'
-  , 'September', 'October',  'November', 'December'
-  , 'Jan',       'Feb',      'Mar',      'Apr'
-  , 'May',       'Jun',      'Jul',      'Aug'
-  , 'Sep',       'Oct',      'Nov',      'Dec'
-  );
-  this._monthNames["de"] = new Array (
-    'Januar',    'Februar',  'März',     'April'
-  , 'Mai',       'Juni',     'Juli',     'August'
-  , 'September', 'Oktober',  'November', 'Dezember'
-  , 'Jan',       'Feb',      'Mrz',      'Apr'
-  , 'Mai',       'Jun',      'Jul',      'Aug'
-  , 'Sep',       'Okt',      'Nov',      'Dez'
-  ) ;
-  this._dayNames = {} ;
-  this._dayNames["en"] = new Array(
-    'Sunday' ,'Monday' ,'Tuesday' ,'Wednesday' ,'Thursday' ,'Friday' ,'Saturday'
-  , 'Sun' ,'Mon' ,'Tue' ,'Wed' ,'Thu' ,'Fri' ,'Sat'
-  );
-  this._dayNames["de"] = new Array(
-    'Sonntag' ,'Montag' ,'Dienstag' ,'Mittwoch' ,'Donnerstag' ,'Freitag' ,'Samstag'
-  , 'So' ,'Mo' ,'Di' ,'Mi' ,'Do' ,'Fr' ,'Sa'
-  );
 };
 /**
  * Description
@@ -111,8 +88,8 @@ TangoClass.prototype.toString = function ( value )
   {
     if ( util.isError ( value ) )
     {
-      var str = value.toString() ;
-      var stackTrace = util.inspect ( value.stack ) ;
+      const str = value.toString() ;
+      let stackTrace = util.inspect ( value.stack ) ;
       stackTrace = stackTrace.split ( "\\n" ) ;
       if ( stackTrace.length > 0 )
       {
@@ -151,20 +128,20 @@ TangoClass.prototype.isArguments = function ( args )
  * @param {} a
  * @return LogicalExpression
  */
-TangoClass.prototype.isObject = function (a) { return a && typeof a == 'object'; } ;
+TangoClass.prototype.isObject = function (a) { return a && typeof a === 'object'; } ;
 
 /**
  * Description
  * @param {} a
  * @return LogicalExpression
  */
-TangoClass.prototype.isArray = function (a) { return this.isObject(a) && a.constructor == Array; } ;
+TangoClass.prototype.isArray = function (a) { return this.isObject(a) && a.constructor === Array; } ;
 /**
  * Description
  * @param {} a
  * @return LogicalExpression
  */
-TangoClass.prototype.isDate = function (a) { return this.isObject(a) && a.constructor == Date; } ;
+TangoClass.prototype.isDate = function (a) { return this.isObject(a) && a.constructor === Date; } ;
 
 /**
  * Description
@@ -203,7 +180,7 @@ TangoClass.prototype.inherits = function ( clazz, parentClazz )
  */
 TangoClass.prototype.mixin = function ( from, to )
 {
-  for ( var key in from )
+  for ( const key in from )
   {
     if ( ! from.hasOwnProperty (key) ) continue ;
     if ( to.hasOwnProperty ( key ) ) continue ;
@@ -225,7 +202,7 @@ TangoClass.prototype.callSuper = function ( obj, name, a )
 {
 	if  ( ! obj ) return ;
 	if  ( ! name ) return ;
-	var proto = Object.getPrototypeOf  ( obj ) ;
+	let proto = Object.getPrototypeOf  ( obj ) ;
 	while ( proto )
 	{
 		proto = Object.getPrototypeOf  ( proto ) ;
@@ -248,14 +225,14 @@ TangoClass.prototype.callSuper = function ( obj, name, a )
 			}
 			else
 			{
-				var aa = [ a ] ;
+				const aa = [ a ] ;
 				proto[name].call ( obj, aa ) ;
 			}
 			break ;
 		}
 	}
 };
-var hasStacks = false;
+let hasStacks = false;
 try {
     throw new Error();
 } catch (e) {
@@ -277,15 +254,15 @@ TangoClass.prototype.lwhere = function ( str )
   }
   catch (e)
   {
-    var lines = e.stack.split ("\n") ;
-    var firstLine = lines[0].indexOf("@") > 0 ? lines[1] : lines[2];
+    const lines = e.stack.split ("\n") ;
+    let firstLine = lines[0].indexOf("@") > 0 ? lines[1] : lines[2];
     firstLine = firstLine.trim() ;
     if ( firstLine.indexOf ( "at " ) === 0 ) firstLine = firstLine.substring ( 3 ) ;
-    var p1 = firstLine.lastIndexOf ( "(" ) ;
-    var p2 = firstLine.indexOf ( ")", p1 ) ;
+    const p1 = firstLine.lastIndexOf ( "(" ) ;
+    const p2 = firstLine.indexOf ( ")", p1 ) ;
     if ( p1 >= 0 && p2 >= 0 && p2 > p1 )
     {
-      var p_slash = firstLine.lastIndexOf ( "/", p2 ) ;
+      let p_slash = firstLine.lastIndexOf ( "/", p2 ) ;
       if ( p_slash < 0 )
       {
         p_slash = firstLine.lastIndexOf ( "\\", p1 ) ;
@@ -321,8 +298,8 @@ TangoClass.prototype.where = function ( indexOfLine )
   }
   catch (e)
   {
-    var lines = e.stack.split ("\n") ;
-    var firstLine = lines[0].indexOf("@") > 0 ? lines[indexOfLine+1] : lines[indexOfLine+2];
+    const lines = e.stack.split ("\n") ;
+    let firstLine = lines[0].indexOf("@") > 0 ? lines[indexOfLine+1] : lines[indexOfLine+2];
     if ( firstLine.indexOf ( "at " ) === 0 ) firstLine = firstLine.substring ( 3 ) ;
     return firstLine ;
   }
@@ -339,8 +316,8 @@ TangoClass.prototype.toArray = function (iterable)
   {
     return iterable.toArray();
   }
-  var results = [];
-  for ( var i = 0 ; i < iterable.length ; i++ )
+  const results = [];
+  for ( let i = 0 ; i < iterable.length ; i++ )
   {
     results.push(iterable[i]);
   }     
@@ -351,135 +328,10 @@ TangoClass.prototype.toArray = function (iterable)
  * @param {} name
  * @param {} value
  */
-TangoClass.prototype.setProperty = function ( name, value )
-{
-  if ( ! this._envMap ) this._envMap = {} ;
-  this._envMap[name] = value ;
-};
-/**
- * Description
- * @param {} name
- * @param {} defaultValue
- */
-TangoClass.prototype.getBool = function ( name, defaultValue )
-{
-  var v = this.getProperty ( name ) ;
-  if ( ! v ) return defaultValue ;
-  if ( v === "true" || v === "1" || v === "yes" || v === "y" ) return true ;
-  return false ;
-};
-/**
- * Description
- * @param {} name
- * @param {} defaultValue
- */
-TangoClass.prototype.getInt = function ( name, defaultValue )
-{
-  var v = this.getProperty ( name ) ;
-  if ( ! v ) return defaultValue ;
-  var n = parseInt ( v ) ;
-  if ( isNaN ( n ) ) return defaultValue ;
-  return n ;
-};
-/**
- * Description
- * @param {} name
- * @param {} defaultValue
- * @return defaultValue
- */
-TangoClass.prototype.getProperty = function ( name, defaultValue )
-{
-  var value ;
-  if ( this._envMap )
-  {
-    value = this._envMap[name] ;
-    if ( typeof value !== 'undefined' )
-    {
-      if ( typeof value === 'object' ) return defaultValue ? defaultValue : "true" ;
-      return value ;
-    }
-  }
-  if ( ! this._envMap )
-  {
-    this._envMap = {} ;
-  }
-  var i ;
-  if ( ! this.argsDone )
-  {
-    this.argsDone = true ;
-    for ( i = 2 ; i < process.argv.length ; i++ )
-    {
-      var p = process.argv[i] ;
-      if ( p.indexOf ( "-D" ) === 0 )
-      {
-        if (  p.length < 3
-           || p.charAt ( 2 ) == '='
-           )
-        {
-          console.log ( "Missing option name: " + p ) ;
-          return ;
-        }
-        var pos = p.indexOf ( '=' ) ;
-        if ( pos < 0 )
-        {
-          this.setProperty ( p.substring ( 2 ), {} ) ;
-        }
-        else
-        {
-          this.setProperty ( p.substring ( 2, pos )
-                           , p.substring ( pos + 1 )
-                            ) ;
-        }
-        continue ;
-      }
-      if ( p.indexOf ( "--" ) === 0 )
-      {
-        if (  p.length < 3
-           || p.charAt ( 2 ) == '='
-           )
-        {
-          console.log ( "Missing option name: " + p ) ;
-          return ;
-        }
-        var pos = p.indexOf ( '=' ) ;
-        if ( pos < 0 )
-        {
-          this.setProperty ( p.substring ( 2 ), {} ) ;
-        }
-        else
-        {
-          this.setProperty ( p.substring ( 2, pos )
-                           , p.substring ( pos + 1 )
-                            ) ;
-        }
-      }
-    }
-  }
-  value = this._envMap[name] ;
-  if ( typeof value !== 'undefined' )
-  {
-    if ( typeof value === 'object' ) return defaultValue ? defaultValue : "true" ;
-    return value ;
-  }
-  value = process.env[name] ;
-  if ( ! value && typeof value !== 'string' && name.indexOf ( '.' ) > 0 )
-  {
-    name = name.replace ( /\./g, '_' ) ;
-    value = process.env[name] ;
-    if ( ! value && typeof value !== 'string' )
-    {
-      name = name.toUpperCase() ;
-      value = process.env[name] ;
-    }
-  }
-  if ( typeof value !== 'undefined' )
-  {
-    this._envMap[name] = value ;
-    return value ;
-  }
-
-  return defaultValue ;
-};
+TangoClass.prototype.setProperty = tangoConfig.setProperty ;
+TangoClass.prototype.getProperty = tangoConfig.getProperty ;
+TangoClass.prototype.getBool = tangoConfig.getBool ;
+TangoClass.prototype.getInt = tangoConfig.getInt ;
 /**
  * Description
  * @param {} object
@@ -488,8 +340,8 @@ TangoClass.prototype.log = function ( object )
 {
   if ( util.isError ( object ) )
   {
-    var ttt = object.toString() ;
-    var tt = util.inspect ( object.stack ) ;
+    const ttt = object.toString() ;
+    let tt = util.inspect ( object.stack ) ;
     tt = tt.split ( "\\n" ) ;
     if ( tt.length > 0 )
     {
@@ -521,299 +373,136 @@ TangoClass.prototype.getConfigPath = function()
  * @param {} str
  * @return list
  */
-TangoClass.prototype.splitJSONObjects = function ( str, max, flag )
+TangoClass.prototype.splitJSONObjects = tangoSerialize.splitJSONObjects ;
+TangoClass.prototype.serialize = tangoSerialize.serialize ;
+TangoClass.prototype.deepDeserializeClass = tangoSerialize.deepDeserializeClass ;
+TangoClass.prototype.deserialize = tangoSerialize.deserialize ;
+/**
+ * Resolves a variable name to its value from the map, process args, or env.
+ * Handles the special HOME variable with Windows fallback.
+ * @param {string} name variable name
+ * @param {Object} map optional key-value map
+ * @param {string} delimiter delimiter in use (for recursive resolution)
+ * @return {string|null} resolved value or null
+ */
+TangoClass.prototype._resolveVarName = function ( name, map, delimiter )
 {
-  var list = [] ;
-  var pcounter = 1 ;
-  var q = "" ;
-  var i0 = 0 ;
-  var i = 1 ;
-  var firstIsBraces = str.charAt ( 0 ) === '{' ;
-  for ( i = 1 ; i < str.length ; i++ )
+  let v = null ;
+  if ( map ) v = map[name] ;
+  if ( typeof v !== 'string' )
   {
-    if ( max && i - i0 > max )
+    v = this.getProperty ( name ) ;
+  }
+  if ( v && v.indexOf ( delimiter === '{' ? "${" : delimiter ) >= 0 )
+  {
+    v = this.resolve ( v, map, delimiter ) ;
+  }
+  if ( name === 'HOME' )
+  {
+    if ( typeof v === 'string' )
     {
-      return { invalid: true, size: true, max: max, actual: i - i0 } ;
+      const fs = require ( "fs" ) ;
+      if ( ! fs.existsSync ( v ) ) v = null ;
     }
-    var c = str.charAt ( i ) ;
-    if ( c === '"' || c === "'" )
+    if ( typeof v !== 'string' )
     {
-      q = c ;
-      for ( var j = i+1 ; j < str.length ; j++ )
+      const hp = this.getProperty ( "HOMEPATH" ) ;
+      const hd = this.getProperty ( "HOMEDRIVE" ) ;
+      if ( hp && hd ) v = hd + hp ;
+    }
+  }
+  return typeof v === 'string' ? v : null ;
+} ;
+/**
+ * Resolves ${…} brace-style variable references in src.
+ * @param {string} src
+ * @param {Object} map
+ * @return {string}
+ */
+TangoClass.prototype._resolveDelimiterBrace = function ( src, map )
+{
+  let tgt = "" ;
+  for ( let i = 0 ; i < src.length ; i++ )
+  {
+    const c = src.charAt ( i ) ;
+    if ( c === '$' && src.length > i && src.charAt ( i + 1 ) === '{' )
+    {
+      let sb2 = "" ;
+      let pCount = 1 ;
+      let found = false ;
+      let lastWasBackSlash = false ;
+      let j ;
+      for ( j = i + 2 ; j < src.length ; j++ )
       {
-        if ( max && j - i0 > max )
+        const cc = src.charAt ( j ) ;
+        if ( cc === '{' )
         {
-          return { invalid: true, size: true, max: max, actual: j - i0 } ;
+          if ( ! lastWasBackSlash ) pCount++ ;
+          lastWasBackSlash = false ;
         }
-        c = str.charAt ( j ) ;
-        if ( c === q )
+        else if ( cc === '}' )
         {
-          if ( str.charAt  ( j - 1 ) === '\\' )
-          {
-            continue ;
-          }
+          if ( ! lastWasBackSlash ) pCount-- ;
+          lastWasBackSlash = false ;
+        }
+        else
+        {
+          if ( lastWasBackSlash ) sb2 += "\\" ;
+          lastWasBackSlash = false ;
+        }
+        if ( pCount === 0 )
+        {
+          found = true ;
           i = j ;
           break ;
         }
+        sb2 += cc ;
+        if ( cc === '\\' ) lastWasBackSlash = true ;
       }
-    }
-    if ( c === '{' )
-    {
-      pcounter++ ;
-      continue ;
-    }
-    if ( c === '}' )
-    {
-      pcounter-- ;
-      if ( pcounter === 0 )
+      if ( ! found )
       {
-        list.push ( str.substring ( i0, i + 1 ) ) ;
-        i0 = i + 1 ;
-        for ( ; i0 < str.length ; i0++ )
-        {
-          if ( str.charAt ( i0 ) === '{' )
-          {
-            i = i0 - 1 ;
-            break ;
-          }
-        }
-      }
-      continue ;
-    }
-  }
-  if ( i0 < str.length )
-  {
-    list.push ( str.substring ( i0 ) ) ;
-  }
-  if ( flag && pcounter )
-  {
-    console.log ( "pcounter!==0|" + list[list.length-1] ) ;
-    console.log ( "list.length=" + list.length ) ;
-  }
-  return { list: list, lastLineIsPartial: pcounter ? true : false, firstIsBraces: firstIsBraces, pcounter: pcounter } ;
-};
-/**
- * Description
- * @param {} obj
- */
-TangoClass.prototype.serialize = function ( obj )
-{
-  var old = Date.prototype.toJSON ;
-  try
-  {
-    /**
-     * Description
-     * @return ObjectExpression
-     */
-    Date.prototype.toJSON = function()
-    {
-      return { type:'Date', 'value': this.toISOString() } ;
-    return JSON.stringify ( obj ) ; //+ "\r\n" ;
-    };
-  }
-  finally
-  {
-    Date.prototype.toJSON = old ;
-    // console.log ( exc ) ;
-  }
-};
-/**
- * Description
- * @param {} obj
- */
-TangoClass.prototype.deepDeserializeClass = function ( obj )
-{
-  if ( ! obj ) return ;
-  for ( var k in obj )
-  {
-    if ( ! obj.hasOwnProperty ( k ) ) continue ;
-
-    var o = obj[k] ;
-    if ( ! o ) continue ;
-    
-    if ( typeof o.type === 'string' )
-    {
-      if ( o.type === 'Date' )
-      {
-        obj[k] = new Date ( o.value ) ;
+        tgt += c ;
         continue ;
       }
-      if ( o.type === "Buffer" && this.isArray ( o.data ) )
-      {
-        obj[k] = new Buffer ( o.data ) ;
-        continue ;
-      }
-    }
-    if ( o.className && typeof o.className === 'string' )
-    {
-// console.log ( "o.className=" + o.className ) ;
-    }
-    if ( typeof o === 'object' )
-    {
-      this.deepDeserializeClass ( o ) ;
-    }
-  }
-}
-/**
- * Description
- * @param {} serializedObject
- * @param {} classNameToConstructor
- * @param {} deepClassInspection
- * @return that
- */
-TangoClass.prototype.deserialize = function ( serializedObject, classNameToConstructor, deepClassInspection )
-{
-  var that ;
-  var obj = serializedObject ;
-  if ( deepClassInspection !== false ) deepClassInspection = true ;
-  if ( typeof serializedObject === 'string' )
-  {
-    obj = JSON.parse ( serializedObject ) ;
-  }
-  if ( deepClassInspection ) this.deepDeserializeClass ( obj ) ;
-  if ( obj.className && typeof obj.className === 'string' )
-  {
-    var f ;
-    if ( classNameToConstructor )
-    {
-      var mcn = classNameToConstructor[obj.className] ;
-      if ( mcn )
-      {
-        that = f = new mcn() ;
-      }
-    }
-    if ( ! f )
-    {
-      f = eval ( obj.className ) ;
-      that = Object.create ( f.prototype ) ;
-    }
-    for ( var k in obj )
-    {
-      if ( ! obj.hasOwnProperty ( k ) ) continue ;
-      var o = obj[k] ;
-      if ( o && typeof o === 'object' )
-      {
-        if ( o.className && typeof o.className === 'string' )
-        {
-          that[k] = this.deserialize ( o ) ;
-          continue ;
-        }
-      }
-      that[k] = obj[k]  ;
-    }
-  }
-  return that ;
-};
-/**
- * @param {string} src string to be resolved
- * @return {string} src with environment-variables rsolved
- */
-TangoClass.prototype.resolve = function ( src, map, delimiter )
-{
-  if ( ! src ) return src ;
-  if ( src.length == 0 ) return src ;
-  if ( ! delimiter )
-  {
-    if ( src.indexOf ( "${" ) >= 0 )
-    {
-      delimiter = "{" ;
+      const v = this._resolveVarName ( sb2, map, '{' ) ;
+      tgt += v !== null ? v : "${" + sb2 + "}" ;
     }
     else
     {
-      delimiter = '%' ;
+      tgt += c ;
     }
   }
-  var v ;
-
-  var pos = src.indexOf ( delimiter ) ;
-  if ( pos < 0 ) return src ;
-
-  var tgt = "" ;
-
-  var i, j, sb2, cc, c, name, n, v ;
-
-  if ( delimiter === '{' )
+  return tgt ;
+} ;
+/**
+ * Resolves %…% percent-style variable references in src.
+ * @param {string} src
+ * @param {Object} map
+ * @param {string} delimiter
+ * @return {string}
+ */
+TangoClass.prototype._resolveDelimiterPercent = function ( src, map, delimiter )
+{
+  let tgt = "" ;
+  for ( let i = 0 ; i < src.length ; i++ )
   {
-    for ( i = 0 ; i < src.length ; i++ )
+    const c = src.charAt ( i ) ;
+    if ( c === delimiter )
     {
-      c = src.charAt ( i ) ;
-      if ( c === '$' && src.length > i && src.charAt ( i+1 ) === '{' )
+      const j = src.indexOf ( delimiter, i + 1 ) ;
+      if ( j > 0 )
       {
-        sb2 = "" ;
-        var pCount = 1 ;
-        var found = false ;
-        var lastWasBackSlash = false ;
-        for ( j = i + 2 ; j < src.length ; j++ )
-        {
-          cc = src.charAt ( j ) ;
-          if ( cc === '{' )
-          {
-            if ( ! lastWasBackSlash ) pCount++ ;
-            lastWasBackSlash = false ;
-          }
-          else
-          if ( cc === '}' )
-          {
-            if ( ! lastWasBackSlash ) pCount-- ;
-            lastWasBackSlash = false ;
-          }
-          else
-          {
-            if ( lastWasBackSlash ) sb2 += "\\" ;
-            lastWasBackSlash = false ;
-          }
-          if ( pCount === 0 )
-          {
-            found = true ;
-            i = j ;
-            break ;
-          }
-          sb2 += cc ;
-          if ( cc === '\\' ) lastWasBackSlash = true ;
-        }
-        if ( ! found )
-        {
-          tgt += c ;
-          continue ;
-        }
-
-        name = sb2 ;
-        v = null ;
-        if ( map ) v = map[name] ;
-        if ( typeof v !== 'string' )
-        {
-          v = this.getProperty ( name ) ;
-        }
-        if ( v && v.indexOf ( "${" ) >= 0  )
-        {
-          v = this.resolve ( v, map, delimiter ) ;
-        }
-        if ( name === "HOME" && typeof v === 'string' )
-        {
-          var fs = require ( "fs" ) ;
-          if ( ! fs.existsSync ( v ) )
-          {
-            v = null ;
-          }
-        }
-        if ( typeof v !== 'string' && name === 'HOME' )
-        {
-          var hp = this.getProperty ( "HOMEPATH" ) ;
-          var hd = this.getProperty ( "HOMEDRIVE" ) ;
-          if ( hp && hd )
-          {
-            v = hd + hp ;
-          }
-        }
-        if ( typeof v === 'string' )
+        const name = src.substring ( i + 1, j ) ;
+        i = j ;
+        const v = this._resolveVarName ( name, map, delimiter ) ;
+        if ( v !== null )
         {
           tgt += v ;
         }
         else
         {
-          tgt += "${" ;
-          tgt += name ;
-          tgt += "}" ;
+          tgt += delimiter + name ;
+          i-- ;
         }
       }
       else
@@ -821,71 +510,33 @@ TangoClass.prototype.resolve = function ( src, map, delimiter )
         tgt += c ;
       }
     }
-  }
-  else
-  {
-    for ( i = 0 ; i < src.length ; i++ )
+    else
     {
-      c = src.charAt ( i ) ;
-      if ( c === delimiter )
-      {
-        j = src.indexOf ( delimiter, i+1 ) ;
-        if ( j > 0 )
-        {
-          name = "" ;
-          for ( i++ ; i < j ; i++ )
-          {
-            name += src.charAt ( i ) ;
-          }
-          n = name ;
-          v = null ;
-          if ( map ) v = map[n] ;
-          
-          if ( typeof v !== 'string' )
-          {
-            v = this.getProperty ( n ) ;
-          }
-          if ( v && v.indexOf ( delimiter ) >= 0  )
-          {
-            v = this.resolve ( v, map, delimiter ) ;
-          }
-          if ( name === "HOME" && typeof v === 'string' )
-          {
-            var fs = require ( "fs" ) ;
-            if ( ! fs.existsSync ( v ) )
-            {
-              v = null ;
-            }
-          }
-          if ( typeof v !== 'string' && name === 'HOME' )
-          {
-            var hp = this.getProperty ( "HOMEPATH" ) ;
-            var hd = this.getProperty ( "HOMEDRIVE" ) ;
-            if ( hp && hd )
-            {
-              v = hd + hp ;
-            }
-          }
-          if ( typeof v === 'string' )
-          {
-            tgt += v ;
-          }
-          else
-          {
-            tgt += delimiter ;
-            tgt += name ;
-            i-- ;
-          }
-        }
-        else tgt += c ;
-      }
-      else
-      {
-        tgt += c ;
-      }
+      tgt += c ;
     }
   }
   return tgt ;
+} ;
+/**
+ * @param {string} src string to be resolved
+ * @param {Object} map optional key-value override map
+ * @param {string} delimiter optional delimiter (auto-detected if omitted)
+ * @return {string} src with environment-variable references resolved
+ */
+TangoClass.prototype.resolve = function ( src, map, delimiter )
+{
+  if ( ! src || src.length === 0 ) return src ;
+  if ( ! delimiter )
+  {
+    delimiter = src.indexOf ( "${" ) >= 0 ? '{' : '%' ;
+  }
+  if ( src.indexOf ( delimiter ) < 0 ) return src ;
+
+  if ( delimiter === '{' )
+  {
+    return this._resolveDelimiterBrace ( src, map ) ;
+  }
+  return this._resolveDelimiterPercent ( src, map, delimiter ) ;
 }
 TangoClass.prototype.isWindows = function()
 {
@@ -907,144 +558,21 @@ TangoClass.prototype.getUSERNAME = function()
     return process.env["LOGNAME"] ;
   }
 };
-TangoClass.prototype.formatDate = function ( date, format )
-{
-  if ( typeof format === 'string' && format.indexOf ( "'" ) >= 0 )
-  {
-    var aa = format.split ( "'" ) ;
-    var tt = "" ;
-    for ( var ii = 0 ; ii < aa.length ; ii++ )
-    {
-      if ( ! aa[ii] )
-      {
-        continue ;
-      }
-      if ( ii & 0x01 )
-      {
-        tt += aa[ii] ;
-      }
-      else
-      {
-        tt += this.formatDate ( date, aa[ii] ) ;
-      }
-    }
-    return tt ;
-  }
-  var language = "en" ;
-  var mn = this._monthNames[language] ;
-  var dn = this._dayNames[language] ;
-
-  if ( ! format ) format = "yyyy-MM-ddTHH:mm:ss.SSS" ;
-
-  format=format+"";
-  var result="";
-  var i_format=0;
-  var c="";
-  var token="";
-  var y=date.getFullYear()+"";
-  var M=date.getMonth()+1;
-  var d=date.getDate();
-  var E=date.getDay();
-  var H=date.getHours();
-  var m=date.getMinutes();
-  var s=date.getSeconds();
-  var milliRest = date.getTime() % 1000 ;
-  var yyyy,yy,MMMM,MMM,MM,dd,hh,h,mm,ss,ampm,HH,H,KK,K,kk,k;
-  var value=new Object();
-  if ( y.length < 4 )
-  {
-    y=""+(y-0+1900);
-  }
-  value["y"]=""+y;
-  value["yyyy"]=y;
-  value["yy"]=y.substring(2,4);
-  value["M"]=M;
-  value["MM"]=this._LZ(M);
-  value["MMM"]=mn[M+11];
-  value["MMMM"]=mn[M-1];
-  value["d"]=d;
-  value["dd"]=this._LZ(d);
-  value["E"]=dn[E+7];
-  value["EE"]=dn[E];
-  value["H"]=H;
-  value["HH"]=this._LZ(H);
-  if ( H == 0 )
-  {
-    value["h"]=12;
-  }
-  else
-  if ( H>12 )
-  {
-    value["h"]=H-12;
-  }
-  else
-  {
-    value["h"]=H;
-  }
-  value["hh"]=this._LZ(value["h"]);
-  if ( H>11 )
-  {
-    value["K"]=H-12;
-  }
-  else
-  {
-    value["K"]=H;
-  }
-  value["k"]=H+1;
-  value["KK"]=this._LZ(value["K"]);
-  value["kk"]=this._LZ(value["k"]);
-  if ( H > 11)
-  {
-    value["a"]="PM";
-  }
-  else
-  {
-    value["a"]="AM";
-  }
-  value["m"]=m;
-  value["mm"]=this._LZ(m);
-  value["s"]=s;
-  value["ss"]=this._LZ(s);
-  value["SSS"]=this._LZ2(milliRest);
-  while ( i_format < format.length )
-  {
-    c = format.charAt ( i_format ) ;
-    token="";
-    while (  ( format.charAt ( i_format ) == c )
-          && ( i_format < format.length )
-          )
-    {
-      token += format.charAt ( i_format++ ) ;
-    }
-    if ( value[token] != null )
-    {
-      result += value[token];
-    }
-    else
-    {
-      result += token;
-    }
-  }
-  return result;
-};
-TangoClass.prototype._LZ = function (x){return(x<0||x>9?"":"0")+x;} ;
-TangoClass.prototype._LZ2 = function (x)
-{
-  if ( x < 0 || x >= 100 ) return "" + x ;
-  if ( x >= 10 && x < 100 ) return "0" + x ;
-  return "00" + x ;
-} ;
+TangoClass.prototype.formatDate = tangoDate.formatDate ;
+TangoClass.prototype._LZ = tangoDate._LZ ;
+TangoClass.prototype._LZ2 = tangoDate._LZ2 ;
+TangoClass.prototype.toRFC3339String = tangoDate.toRFC3339String ;
 TangoClass.prototype._MLZ = function (x)
 {
-  if ( x == "" ) return 0 ;
-  if ( x == "0" ) return 0 ;
-  if ( x == "00" ) return 0 ;
-  var i = 0 ;
-  var rc = "" ;
-  var found = false ;
+  if ( x === "" ) return 0 ;
+  if ( x === "0" ) return 0 ;
+  if ( x === "00" ) return 0 ;
+  let i = 0 ;
+  let rc = "" ;
+  let found = false ;
   for ( i = 0 ; i < x.length ; i++ )
   {
-    if ( ! found && x.charAt ( i ) == '0' ) continue ;
+    if ( ! found && x.charAt ( i ) === '0' ) continue ;
     found = true ;
     rc += x.charAt ( i ) ;
   }
@@ -1057,28 +585,11 @@ TangoClass.prototype._MLZ = function (x)
  * @param      {Date}  date    date to be stringified
  * @return     {string}  date as string in the given format
  */
-TangoClass.prototype.toRFC3339String = function ( date )
-{
-  if ( !date )
-  {
-    date = new Date() ;
-  }
-  var to = date.getTimezoneOffset() ;
-  var signum = to > 0 ? "-" : "+" ;
-  if ( to < 0 ) to *= -1 ;
-  var t = this.formatDate ( date )
-        + signum
-        + this._LZ ( Math.round ( to / 60 ) )
-        + ":"
-        + this._LZ ( to % 60 )
-        ;
-  return t ;
-};
 TangoClass.prototype.visit = function ( obj, visitor )
 {
   if ( ! obj ) return ;
 
-  var rc, i ;
+  let rc, i ;
   if ( Array.isArray ( obj ) )
   {
     for ( i = 0 ; i < obj.length ; i++ )
@@ -1091,7 +602,7 @@ TangoClass.prototype.visit = function ( obj, visitor )
   else
   if ( this.isObject ( obj ) )
   {
-    for ( var key in obj )
+    for ( const key in obj )
     {
       if ( typeof obj[key] !== 'object' ) continue ;
       if ( ! obj.hasOwnProperty ( key ) ) continue ;
@@ -1101,19 +612,19 @@ TangoClass.prototype.visit = function ( obj, visitor )
     }    
   }
 };
-TangoClass.prototype.getLocalNetworAddresses = function()
+TangoClass.prototype.getLocalNetworkAddresses = function()
 {
   if ( this.networkAddresses )
   {
     return this.networkAddresses ;
   }
-  var os = require ( "os" ) ;
-  var networkInterfaces = os.networkInterfaces() ;
+  const os = require ( "os" ) ;
+  const networkInterfaces = os.networkInterfaces() ;
   this.networkAddresses = {} ;
-  for ( var kk in networkInterfaces )
+  for ( const kk in networkInterfaces )
   {
-    var niList = networkInterfaces[kk]
-    for ( var i = 0 ; i < niList.length ; i++ )
+    const niList = networkInterfaces[kk]
+    for ( let i = 0 ; i < niList.length ; i++ )
     {
       this.networkAddresses[niList[i]["address"]] = true ;
     }
@@ -1122,9 +633,9 @@ TangoClass.prototype.getLocalNetworAddresses = function()
 };
 TangoClass.prototype.isLocalHost = function ( name, callback )
 {
-  var na = this.getLocalNetworAddresses() ;
+  const na = this.getLocalNetworkAddresses() ;
 
-  var dns = require ( "dns" ) ;
+  const dns = require ( "dns" ) ;
   dns.lookup ( name, function ( err, p )
   {
     if ( err )
@@ -1132,7 +643,7 @@ TangoClass.prototype.isLocalHost = function ( name, callback )
       callback ( err, false ) ;
       return ;
     }
-    var answer = !!na[p];
+    let answer = !!na[p];
     if ( ! answer && p.startsWith ( "127.0" ) ) // ubuntu / debian: 127.0.1.1
     {
       answer = true ;
@@ -1142,14 +653,14 @@ TangoClass.prototype.isLocalHost = function ( name, callback )
 };
 TangoClass.prototype.findService = function ( serviceParameter, callback )
 {
-  var Bonjour = require ( 'bonjour' ) ;
+  const Bonjour = require ( 'bonjour' ) ;
 
   if ( ! serviceParameter ) serviceParameter = {} ;
   if ( ! serviceParameter.type ) serviceParameter.type = 'gepard' ;
-  var thiz = this ;
-  var bonjour = new Bonjour()
+  const thiz = this ;
+  let bonjour = new Bonjour()
 
-  var browser = bonjour.find ( { type: serviceParameter.type }, function cb_find ( service )
+  let browser = bonjour.find ( { type: serviceParameter.type }, function cb_find ( service )
   {
     if ( service.txt.topics )
     {
@@ -1168,7 +679,7 @@ TangoClass.prototype.findService = function ( serviceParameter, callback )
       service.channels = [] ;
     }
     
-    var rc = callback ( service ) ;
+    const rc = callback ( service ) ;
     if ( rc === true )
     {
       browser.stop() ;
@@ -1195,7 +706,7 @@ TangoClass.prototype.findService = function ( serviceParameter, callback )
 };
 TangoClass.prototype.getScriptName = function()
 {
-  var argv1 = process.argv[1] ;
+  let argv1 = process.argv[1] ;
   if ( argv1 )
   {
     argv1 = argv1.replace ( /\\/g, "/" ) ;
@@ -1211,7 +722,7 @@ TangoClass.prototype.getScriptName = function()
   return argv1 ; 
 }
 
-var Tango = null ;
+let Tango = null ;
 
 if ( typeof org === 'undefined' ) org = {} ;
 if ( typeof org.gessinger === 'undefined' ) org.gessinger = {} ;

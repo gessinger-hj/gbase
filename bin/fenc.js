@@ -1,145 +1,183 @@
 #!/usr/bin/env node
 
-var fs = require ( "fs" ) ;
-var g = require ( "gbase" ) ;
+const fs     = require("fs");
+const path   = require("path");
+const crypto = require("crypto");
+const g      = require("gbase");
 
-var Encryptor = require('file-encryptor');
-var path = require('path');
+// ─── encryption constants ─────────────────────────────────────────────────────
+//
+// File format for encrypted .X files:
+//   [32 bytes PBKDF2 salt][16 bytes AES IV][ciphertext…]
+//
+const ALGORITHM        = "aes-256-cbc";
+const SALT_LEN         = 32;
+const IV_LEN           = 16;
+const KEY_LEN          = 32;
+const PBKDF2_ITER      = 100_000;
+const PBKDF2_DIGEST    = "sha256";
+const HEADER_LEN       = SALT_LEN + IV_LEN;
 
-var inp = g.getProperty ( "in" ) ;
-var out = g.getProperty ( "out" ) ;
-var key = g.getProperty ( "key" ) ;
+// ─── crypto helpers ───────────────────────────────────────────────────────────
 
-Encryptor.decryptFileToStdout = function(inputPath, key, options, callback) {
-	var crypto = require('crypto') ;
+function deriveKey(password, salt) {
+  return crypto.pbkdf2Sync(password, salt, PBKDF2_ITER, KEY_LEN, PBKDF2_DIGEST);
+}
 
-  if(typeof options === 'function') {
-    callback = options;
-    options = {};
-  }
+function readHeader(inputPath) {
+  const header = Buffer.alloc(HEADER_LEN);
+  const fd     = fs.openSync(inputPath, "r");
+  fs.readSync(fd, header, 0, HEADER_LEN, 0);
+  fs.closeSync(fd);
+  return { salt: header.subarray(0, SALT_LEN), iv: header.subarray(SALT_LEN) };
+}
 
-  options = Encryptor.combineOptions(options);
+function encryptFile(inputPath, outputPath, password, callback) {
+  const salt    = crypto.randomBytes(SALT_LEN);
+  const iv      = crypto.randomBytes(IV_LEN);
+  const key     = deriveKey(password, salt);
+  const cipher  = crypto.createCipheriv(ALGORITHM, key, iv);
+  const input   = fs.createReadStream(inputPath);
+  const output  = fs.createWriteStream(outputPath);
 
-  var keyBuf = new Buffer(key);
+  output.write(salt);
+  output.write(iv);
 
-  var inputStream = fs.createReadStream(inputPath);
-  var outputStream = process.stdout;
-  var cipher = crypto.createDecipher(options.algorithm, keyBuf);
-
-  inputStream.on('data', function(data) {
-    var buf = new Buffer(cipher.update(data), 'binary');
-    outputStream.write(buf);
-  });
-
-  inputStream.on('end', function() {
+  input.on("data",  chunk => output.write(cipher.update(chunk)));
+  input.on("error", err   => { fs.unlink(outputPath, () => {}); callback(err); });
+  input.on("end", () => {
     try {
-      var buf = new Buffer(cipher.final('binary'), 'binary');
-      outputStream.write(buf);
-      return callback();
-    } catch(e) {
-      return callback(e);
+      output.write(cipher.final());
+      output.end();
+      output.on("close", () => callback());
+    } catch (e) {
+      fs.unlink(outputPath, () => {});
+      callback(e);
     }
   });
-};
-var usage = function ( str )
-{
-	if ( str )
-	{
-	  console.log ( str ) ;
-	  console.log() ;
-	}
-	console.log ( "fenc - encrypt / decrypt a file" ) ;
-	console.log ( "Usage: fenc args" ) ;
-	console.log ( "args:    --in=<in-file>" ) ;
-	console.log ( "         if <in-file> ends with .X: decrypt file" ) ;
-	console.log ( "         else                         crypt file" ) ;
-	console.log ( "         --out=<out-file>, for crypt:   optional with default: <in-file>.X" ) ;
-	console.log ( "                           for decrypt: if <in-file> ends with .X default <in-file> minus .X" ) ;
-	console.log ( "         --key=<key>, optional, if not given: prompt for password." ) ;
-	console.log ( "version: 1.0" ) ;
-	process.exit ( 0 ) ;
-}
-if ( g.getProperty ( "help" ) || process.argv.length === 2 )
-{
-	usage() ;
-}
-var outputToStdout = false ;
-if ( !inp && !out )
-{
-	var file = process.argv[2] ;
-	if ( fs.existsSync(file) )
-	{
-	  inp = file ;
-	  if ( inp.endsWith ( ".X" ) )
-	  {
-	    outputToStdout = true ;
-	  }
-	}
-}
-if ( ! key )
-{
-	var prompt = require('cli-prompt');
-	prompt.password ( 'pwd: ', (pwd, res ) => {
-		key = pwd ;
-		execute() ;
-	});
-}
-else
-{
-	execute() ;
 }
 
-function execute ( )
-{
-	if ( !inp || !out || !key )
-	{
-	  if ( !inp )
-	    usage ( "Missing --in=<file>" ) ;
-	  if ( !key )
-	    usage ( "Missing --key=<key>" ) ;
-	}
-	var enc = true ;
-	var dec = false ;
-	if ( inp.endsWith ( ".X" ) )
-	{
-	  enc = false ;
-	  dec = true ;
-	  if ( ! out )
-	  {
-	  	var name = path.basename ( inp ) ;
-	  	out = name.substring ( 0, name.lastIndexOf ( ".X" ) ) ;
-	  }
-	}
-	if ( dec )
-	{
-		if ( !out )
-		{
-	  	out = path.basename ( inp ) ;
-		}
-		if ( outputToStdout )
-		{
-			Encryptor.decryptFileToStdout ( inp, key, function(err) {
-				process.exit() ;
-			});
-		}
-		else
-		{
-			Encryptor.decryptFile ( inp, out, key, function(err) {
-				if ( err )
-			  	console.log ( err ) ;
-				else
-					console.log ( "done" ) ;
-			});
-		}
-	}
-	else
-	{
-		if ( !out ) out = inp + ".X" ;
-		Encryptor.encryptFile ( inp, out, key, function(err) {
-			if ( err )
-		  	console.log ( err ) ;
-			else
-				console.log ( "done" ) ;
-		});
-	}
+function decryptFile(inputPath, outputPath, password, callback) {
+  const { salt, iv } = readHeader(inputPath);
+  const key          = deriveKey(password, salt);
+  const decipher     = crypto.createDecipheriv(ALGORITHM, key, iv);
+  const input        = fs.createReadStream(inputPath, { start: HEADER_LEN });
+  const output       = fs.createWriteStream(outputPath);
+
+  input.on("data",  chunk => output.write(decipher.update(chunk)));
+  input.on("error", err   => { fs.unlink(outputPath, () => {}); callback(err); });
+  input.on("end", () => {
+    try {
+      output.write(decipher.final());
+      output.end();
+      output.on("close", () => callback());
+    } catch (e) {
+      fs.unlink(outputPath, () => {});
+      callback(e);
+    }
+  });
 }
+
+function decryptToStdout(inputPath, password, callback) {
+  const { salt, iv } = readHeader(inputPath);
+  const key          = deriveKey(password, salt);
+  const decipher     = crypto.createDecipheriv(ALGORITHM, key, iv);
+  const input        = fs.createReadStream(inputPath, { start: HEADER_LEN });
+
+  input.on("data",  chunk => process.stdout.write(decipher.update(chunk)));
+  input.on("error", callback);
+  input.on("end", () => {
+    try {
+      process.stdout.write(decipher.final());
+      callback();
+    } catch (e) {
+      callback(e);
+    }
+  });
+}
+
+// ─── exports (for testing) ────────────────────────────────────────────────────
+
+module.exports = { deriveKey, readHeader, encryptFile, decryptFile, decryptToStdout };
+
+// ─── CLI ──────────────────────────────────────────────────────────────────────
+
+/* istanbul ignore next */
+function usage(errorMsg) {
+  if (errorMsg) {
+    console.error(errorMsg);
+    console.error();
+  }
+  console.log("fenc - encrypt / decrypt a file");
+  console.log("Usage: fenc args");
+  console.log("  --in=<file>     input file");
+  console.log("                  if <file> ends with .X: decrypt, else encrypt");
+  console.log("  --out=<file>    output file (optional)");
+  console.log("                  encrypt default: <in-file>.X");
+  console.log("                  decrypt default: <in-file> minus .X");
+  console.log("  --key=<key>     encryption key (prompted if omitted)");
+  console.log("version: 2.0  (AES-256-CBC, PBKDF2/SHA-256 key derivation)");
+  process.exit(errorMsg ? 1 : 0);
+}
+
+function execute(inp, out, key) {
+  if (!inp) usage("Missing --in=<file>");
+  if (!key) usage("Missing --key=<key>");
+
+  const isDecrypt = inp.endsWith(".X");
+
+  if (isDecrypt) {
+    if (!out) {
+      const base = path.basename(inp);
+      out = path.join(path.dirname(inp), base.slice(0, -2));  // strip .X
+    }
+    const outputToStdout = g.getProperty("out") === undefined && !process.argv[2];
+    if (outputToStdout) {
+      decryptToStdout(inp, key, err => {
+        if (err) console.error(err);
+        process.exit(err ? 1 : 0);
+      });
+    } else {
+      decryptFile(inp, out, key, err => {
+        if (err) console.error(err);
+        else     console.log("done");
+      });
+    }
+  } else {
+    if (!out) out = inp + ".X";
+    encryptFile(inp, out, key, err => {
+      if (err) console.error(err);
+      else     console.log("done");
+    });
+  }
+}
+
+if (require.main === module) {
+  if (g.getProperty("help") || process.argv.length === 2) {
+    usage();
+  }
+
+  let inp = g.getProperty("in");
+  let out = g.getProperty("out");
+  let key = g.getProperty("key");
+
+  // allow positional: fenc somefile.txt (or somefile.txt.X)
+  if (!inp) {
+    const file = process.argv[2];
+    if (file && fs.existsSync(file)) {
+      inp = file;
+    }
+  }
+
+  if (!key) {
+    const prompt = require("cli-prompt");
+    prompt.password("pwd: ", function(pwd) {
+      key = pwd;
+      execute(inp, out, key);
+    });
+  } else {
+    execute(inp, out, key);
+  }
+}
+
+

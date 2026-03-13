@@ -1,172 +1,154 @@
 #!/usr/bin/env node
 
-var Path   = require ( "path" ) ;
-var fs     = require ( "fs" ) ;
-var util   = require ( "util" ) ;
-var stream = require('stream');
+const Path = require ( "path" ) ;
+const fs   = require ( "fs" ) ;
 
 /**
- *  @constructor
- *  @param {path|dom} id the id of an html element or
- *         the html dom element itself.
- * @param {string} path
- * @param {string} name
+ * @constructor
+ * @param {string|File} path  - file path or existing File instance
+ * @param {string}      name  - optional sub-path to join
  */
-var File = function ( path, name )
+const File = function ( path, name )
 {
-	if ( path instanceof File )
-	{
-		path = path.toString() ;
-	}
-	this.path = path ;
-	if ( name )
-	{
-		this.path = Path.join ( this.path, name ) ;
-	}
-};
+if ( path instanceof File )
+{
+path = path.toString() ;
+}
+this.path = path ;
+if ( name )
+{
+this.path = Path.join ( this.path, name ) ;
+}
+} ;
+
 /**
- * Description
- * @return MemberExpression
+ * @return {string} the file path
  */
 File.prototype.toString = function()
 {
-	return this.path ;
-};
+return this.path ;
+} ;
+
 /**
- * Description
- * @return CallExpression
+ * @return {string} the base name of the file
  */
 File.prototype.getName = function()
 {
-	return Path.basename ( this.path ) ;
-};
+return Path.basename ( this.path ) ;
+} ;
+
 /**
- * Description
- * @return CallExpression
+ * @return {string} the parent directory path
  */
 File.prototype.getParent = function()
 {
-	return Path.dirname ( this.path ) ;
-};
+return Path.dirname ( this.path ) ;
+} ;
+
 /**
- * Description
- * @return NewExpression
+ * @return {File} the parent directory as a File
  */
 File.prototype.getParentFile = function()
 {
-	return new File ( this.getParent() ) ;
-};
+return new File ( this.getParent() ) ;
+} ;
+
 /**
- * Description
- * @return CallExpression
+ * @return {string} the resolved absolute parent directory path
  */
 File.prototype.getParentAbsolute = function()
 {
-	return fs.realpathSync ( Path.dirname ( this.path ) ) ;
-};
+return fs.realpathSync ( Path.dirname ( this.path ) ) ;
+} ;
+
 /**
- * @return {type} [description]
+ * @return {string} file contents as UTF-8 string
  */
 File.prototype.getString = function()
 {
-	return fs.readFileSync ( this.path, 'utf8' ) ;
-};
+return fs.readFileSync ( this.path, 'utf8' ) ;
+} ;
+
 /**
- * Description
- * @return CallExpression
+ * @return {Buffer} file contents as a Buffer
  */
 File.prototype.toBuffer = function()
 {
-	return fs.readFileSync ( this.path ) ;
-};
+return fs.readFileSync ( this.path ) ;
+} ;
+
 /**
- * Description
- * @param {} enc
- * @param {} mode
- * @return CallExpression
+ * @param {string|null|undefined} enc   - encoding; undefined → 'utf8', false → null (binary)
+ * @param {string}                mode  - optional flags (e.g. 'a' for append)
+ * @return {WriteStream}
  */
 File.prototype.getWriteStream = function ( enc, mode )
 {
-	if ( ! enc && enc !== null ) enc = "utf8" ;
-	if ( !enc ) enc = null ;
-	if ( mode )
-	{
-		return fs.createWriteStream ( this.path, { encoding: enc, flags: mode } ) ;
-	}
-	return fs.createWriteStream ( this.path, { encoding: enc } ) ;
-};
+if ( enc === undefined ) enc = 'utf8' ;
+if ( enc === false ) enc = null ;
+if ( mode )
+{
+return fs.createWriteStream ( this.path, { encoding: enc, flags: mode } ) ;
+}
+return fs.createWriteStream ( this.path, { encoding: enc } ) ;
+} ;
+
 /**
- * Description
- * @return CallExpression
+ * @return {ReadStream} UTF-8 character read stream
  */
 File.prototype.getCharStream = function()
 {
-	return this._getReadStream ( "utf8" ) ;
-}
+return this._getReadStream ( "utf8" ) ;
+} ;
+
 /**
- * Description
- * @return CallExpression
+ * @return {ReadStream} binary read stream
  */
 File.prototype.getBinaryStream = function()
 {
-	return this._getReadStream ( null ) ;
-}
-;
+return this._getReadStream ( null ) ;
+} ;
+
 File.prototype._getReadStream = function ( enc )
 {
-	if ( ! enc ) enc = null ;
-	var options =
-	{
-		flags: 'r'
-	, encoding: enc
-	, fd: null
-	, autoClose: true
-	} ;
-	return fs.createReadStream ( this.path, options ) ;
-};
+return fs.createReadStream ( this.path, { flags: 'r', encoding: enc || null, fd: null, autoClose: true } ) ;
+} ;
+
 /**
- * Description
- * @param {} o
- * @param {} enc
+ * Write data to the file synchronously.
+ * Supports string, Buffer, or any object with a toWriteStream(ws) method.
+ * @param {string|Buffer|object} o  - data to write; falsy → create empty file
  */
-File.prototype.write = function ( o, enc )
+File.prototype.write = function ( o )
 {
-	if ( ! o )
-	{
-		var ws = this.getWriteStream() ;
-		ws.end() ;
-		return ;
-	}
-	if ( typeof o === 'string' )
-	{
-		var ws = this.getWriteStream() ;
-		ws.write ( o ) ;
-		ws.end() ;
-		return ;
-	}
-	if ( o instanceof Buffer )
-	{
-		var ws = this.getWriteStream ( null ) ;
-		ws.write ( o ) ;
-		ws.end() ;
-		return ;
-	}
-	if ( typeof o.toWriteStream === 'function' )
-	{
-		var ws = this.getWriteStream() ;
-		o.toWriteStream ( ws ) ;
-		ws.end() ;
-		return ;
-	}
-};
+  if ( !o )
+  {
+    fs.writeFileSync ( this.path, '' ) ;
+    return ;
+  }
+  if ( typeof o === 'string' || o instanceof Buffer )
+  {
+    fs.writeFileSync ( this.path, o ) ;
+    return ;
+  }
+  if ( typeof o.toWriteStream === 'function' )
+  {
+    const ws = this.getWriteStream() ;
+    o.toWriteStream ( ws ) ;
+    ws.end() ;
+    return ;
+  }
+  fs.writeFileSync ( this.path, String ( o ) ) ;
+} ;
+
 /**
- * Description
- * @return CallExpression
+ * @return {fs.Stats}
  */
 File.prototype.stat = function()
 {
-	return fs.statSync ( this.toString() ) ;
-};
+return fs.statSync ( this.toString() ) ;
+} ;
+
 /*
 stats.isFile()
 stats.isDirectory()
@@ -176,368 +158,281 @@ stats.isSymbolicLink() (only valid with fs.lstat())
 stats.isFIFO()
 stats.isSocket()
 */
+
 /**
- * Description
+ * @return {boolean} true if the path exists
  */
 File.prototype.exists = function()
 {
-	try
-	{
-		var st = fs.statSync ( this.toString() ) ;
-		return true ;
-	}
-	catch ( exc )
-	{
-		return false ;
-	}
-};
+try
+{
+fs.statSync ( this.toString() ) ;
+return true ;
+}
+catch ( exc )
+{
+return false ;
+}
+} ;
+
 /**
- * Description
+ * @return {boolean} true if the path is a symbolic link
  */
 File.prototype.isSymbolicLink = function()
 {
-	try
-	{
-		return fs.lstatSync ( this.toString() ).isSymbolicLink() ;
-	}
-	catch ( exc )
-	{
-		return false ;
-	}
-};
+try
+{
+return fs.lstatSync ( this.toString() ).isSymbolicLink() ;
+}
+catch ( exc )
+{
+return false ;
+}
+} ;
+
 /**
- * Description
- * @return MemberExpression
+ * @return {number} file size in bytes
  */
 File.prototype.length = function()
 {
-	return fs.statSync ( this.toString() ).size ;
-};
+return fs.statSync ( this.toString() ).size ;
+} ;
+
 /**
- * Description
- * @return CallExpression
+ * @return {number} last-modified timestamp (ms since epoch)
  */
 File.prototype.lastModified = function()
 {
-	return fs.statSync ( this.toString() ).mtime.getTime() ;
-};
+return fs.statSync ( this.toString() ).mtime.getTime() ;
+} ;
+
 /**
- * Description
+ * @return {boolean} true if path is a regular file
  */
 File.prototype.isFile = function()
 {
-	try
-	{
-		return fs.statSync ( this.toString() ).isFile() ;
-	}
-	catch ( exc )
-	{
-		return false ;
-	}
-};
+try
+{
+return fs.statSync ( this.toString() ).isFile() ;
+}
+catch ( exc )
+{
+return false ;
+}
+} ;
+
 /**
- * Description
+ * @return {boolean} true if path is a directory
  */
 File.prototype.isDirectory = function()
 {
-	try
-	{
-		return fs.statSync ( this.toString() ).isDirectory() ;
-	}
-	catch ( exc )
-	{
-		return false ;
-	}
-};
+try
+{
+return fs.statSync ( this.toString() ).isDirectory() ;
+}
+catch ( exc )
+{
+return false ;
+}
+} ;
+
 /**
- * Description
- * @return CallExpression
+ * @return {string} resolved absolute path
  */
 File.prototype.getAbsolutePath = function()
 {
-	return fs.realpathSync ( this.toString() ) ;
-};
+return fs.realpathSync ( this.toString() ) ;
+} ;
+
 /**
- * Description
+ * @return {File} absolute path as a File
  */
 File.prototype.getAbsoluteFile = function()
 {
-	var t1 = this.getAbsolutePath() ;
-	if ( t1 ) return new File ( t1 ) ;
-};
+const t1 = this.getAbsolutePath() ;
+if ( t1 ) return new File ( t1 ) ;
+} ;
+
 /**
- * Description
- * @param {} pattern
- * @return CallExpression
+ * List directory entries, optionally filtered by glob pattern.
+ * @param  {string} pattern  - optional glob-style filter
+ * @return {string[]} array of full paths
  */
 File.prototype.ls = function ( pattern )
 {
-	return this._ls ( pattern ) ;
-};
+return this._ls ( pattern ) ;
+} ;
+
 /**
- * Description
- * @param {} pattern
- * @return CallExpression
+ * List files only.
+ * @param  {string} pattern  - optional glob-style filter
+ * @return {string[]}
  */
 File.prototype.lsFiles = function ( pattern )
 {
-	return this._ls ( pattern, null, true ) ;
-};
+return this._ls ( pattern, null, true ) ;
+} ;
+
 /**
- * Description
- * @param {} pattern
- * @return CallExpression
+ * List directories only.
+ * @param  {string} pattern  - optional glob-style filter
+ * @return {string[]}
  */
 File.prototype.lsDirs = function ( pattern )
 {
-	return this._ls ( pattern, null, false, true ) ;
-};
+return this._ls ( pattern, null, false, true ) ;
+} ;
+
 /**
- * Description
- * @param {} pattern
- * @param {} filesOnly
- * @param {} dirsOnly
- * @return CallExpression
+ * List entries matching a regular expression.
+ * @param  {string|RegExp} pattern
+ * @param  {boolean}       filesOnly
+ * @param  {boolean}       dirsOnly
+ * @return {string[]}
  */
 File.prototype.lsRegExp = function ( pattern, filesOnly, dirsOnly )
 {
-	var r = new RegExp ( pattern ) ;
-	return this._ls ( null, r, filesOnly, dirsOnly ) ;
-};
+const r = new RegExp ( pattern ) ;
+return this._ls ( null, r, filesOnly, dirsOnly ) ;
+} ;
+
+/**
+ * Returns true if the entry at fullPath matches the type filter.
+ * @param  {string}  fullPath
+ * @param  {boolean} filesOnly
+ * @param  {boolean} dirsOnly
+ * @return {boolean}
+ */
+File.prototype._matchesTypeFilter = function ( fullPath, filesOnly, dirsOnly )
+{
+if ( !filesOnly && !dirsOnly ) return true ;
+try
+{
+const st = fs.statSync ( fullPath ) ;
+if ( filesOnly ) return st.isFile() ;
+if ( dirsOnly )  return st.isDirectory() ;
+}
+catch ( exc ) { return false ; }
+} ;
+
 File.prototype._ls = function ( pattern, regexp, filesOnly, dirsOnly )
 {
-	if ( ! this.isDirectory() )
-	{
-		throw "Not a directory: " + this ;
-	}
-	var i ;
-	var a = fs.readdirSync ( this.toString() ) ;
-	var list = [] ;
-	if ( pattern || regexp )
-	{
-		var r ;
-		if ( regexp )
-		{
-			r = regexp ;
-		}
-		else
-		{
-			pattern = pattern.replace ( /\./g, "\\." ).replace ( /\*/g, ".*" ).replace ( /\?/g, "." ) ;
-			r = new RegExp ( pattern ) ; //,modifiers)
-		}
-		if ( filesOnly || dirsOnly )
-		{
-			for ( var i = 0 ; i < a.length ; i++ )
-			{
-				if ( r.test ( a[i] ) )
-				{
-					if ( filesOnly )
-					{
-						if ( ! fs.statSync ( a[i] ).isFile() ) continue ;
-					}
-					if ( dirsOnly )
-					{
-						if ( ! fs.statSync ( a[i] ).isDirectory() ) continue ;
-					}
-					list.push ( this.path + Path.sep + a[i] ) ;
-				}
-			}
-		}
-		else
-		{
-			for ( var i = 0 ; i < a.length ; i++ )
-			{
-				if ( r.test ( a[i] ) )
-				{
-					list.push ( this.path + Path.sep + a[i] ) ;
-				}
-			}
-		}
-		a.length = 0 ;
-		return list ;
-	}
-	if ( filesOnly || dirsOnly )
-	{
-		for ( var i = 0 ; i < a.length ; i++ )
-		{
-			if ( filesOnly )
-			{
-				if ( ! fs.statSync ( a[i] ).isFile() ) continue ;
-			}
-			if ( dirsOnly )
-			{
-				if ( ! fs.statSync ( a[i] ).isDirectory() ) continue ;
-			}
-			list.push ( this.path + Path.sep + a[i] ) ;
-		}
-		a.length = 0 ;
-		return list ;
-	}
-	else
-	{
-		for ( var i = 0 ; i < a.length ; i++ )
-		{
-			a[i] = this.path + Path.sep + a[i] ;
-		}
-		return a ;
-	}
-};
+if ( !this.isDirectory() ) throw new Error( "Not a directory: " + this ) ;
+const entries = fs.readdirSync ( this.toString() ) ;
+const list = [] ;
+let r = null ;
+if ( pattern )
+{
+const escaped = pattern.replace ( /\./g, "\\." ).replace ( /\*/g, ".*" ).replace ( /\?/g, "." ) ;
+r = new RegExp ( escaped ) ;
+}
+else if ( regexp )
+{
+r = regexp ;
+}
+for ( const entry of entries )
+{
+if ( r && !r.test( entry ) ) continue ;
+const fullPath = Path.join ( this.path, entry ) ;
+if ( !this._matchesTypeFilter( fullPath, filesOnly, dirsOnly ) ) continue ;
+list.push ( fullPath ) ;
+}
+return list ;
+} ;
+
 /**
- * Description
- * @param {} visitor
- * @return void
+ * Walk the directory tree, calling visitor methods for each node.
+ * @param {object} visitor  - must implement visitDirectory(file) and visitFile(file)
  */
 File.prototype.visit = function ( visitor )
 {
-  if ( visitor.visitDirectory ( this ) )
-  {
-    this._visit ( this, visitor ) ;
-  }
-};
+if ( visitor.visitDirectory ( this ) )
+{
+this._visit ( this, visitor ) ;
+}
+} ;
+
 File.prototype._visit = function ( thisFile, visitor )
 {
-  var list = thisFile.ls() ;
-  if ( ! list.length ) return ;
-  var i ;
+const list = thisFile.ls() ;
+if ( !list.length ) return ;
 
-  for ( i = 0 ; i < list.length ; i++ )
-  {
-    var f = new File ( list[i] ) ;
-    if ( f.isDirectory() )
-    {
-      if ( visitor.visitDirectory ( f ) )
-      {
-        this._visit ( f, visitor ) ;
-      }
-    }
-    else
-    {
-      if ( ! visitor.visitFile ( f ) ) break ;
-    }
-  }
-  return ;
-};
+for ( let i = 0 ; i < list.length ; i++ )
+{
+const f = new File ( list[i] ) ;
+if ( f.isDirectory() )
+{
+if ( visitor.visitDirectory ( f ) )
+{
+this._visit ( f, visitor ) ;
+}
+}
+else
+{
+if ( !visitor.visitFile ( f ) ) break ;
+}
+}
+} ;
+
 /**
- * Description
- * @param {} newName
- * @return void
+ * Rename / move the file.
+ * @param {string|File} newName  - new path or File
  */
 File.prototype.renameTo = function ( newName )
 {
-	if ( newName instanceof File )
-	{
-		fs.renameSync ( this.path, newName.toString() ) ;
-	}
-	else
-	{
-		fs.renameSync ( this.path, newName ) ;
-	}
-};
+fs.renameSync ( this.path, newName instanceof File ? newName.toString() : newName ) ;
+} ;
+
 /**
- * Description
- * @return void
+ * Delete the file (silently ignores errors).
  */
 File.prototype.remove = function()
 {
-	try
-	{
-		fs.unlinkSync ( this.path ) ;
-	}
-	catch ( exc )
-	{
-		// console.log ( exc ) ;
-	}
-};
+try
+{
+fs.unlinkSync ( this.path ) ;
+}
+catch ( exc )
+{
+// ignore
+}
+} ;
+
 /**
- * Description
- * @return o
+ * @return {object} parsed JSON content of the file
  */
 File.prototype.getJSON = function()
 {
-  var str = fs.readFileSync ( this.path, 'utf8' ) ;
-  var o = JSON.parse ( str ) ;
-  return o ;
-};
+return JSON.parse ( fs.readFileSync ( this.path, 'utf8' ) ) ;
+} ;
+
 File.prototype.mkdir = function ( mode )
 {
-	this.mkdirs ( mode ) ;
-};
+this.mkdirs ( mode ) ;
+} ;
+
 File.prototype.mkdirs = function ( mode )
 {
-	var mkdirp = require ( "mkdirp" ) ;
-	mkdirp.sync ( this.path ) ;	
-};
+const mkdirp = require ( "mkdirp" ) ;
+mkdirp.sync ( this.path ) ;
+} ;
+
 /**
- * Open read text file line by line and return a list of strings
- * @return list list of lines
+ * Read a text file and return its lines as an array.
+ * @return {string[]} array of non-empty lines
  */
 File.prototype.getList = function()
 {
-	var b = new Buffer(1) ;
-	var buf = new Buffer(0) ;
-	var list = [] ;
-	var i ;
-	var line = null ;
-
-	var fd ;
-	try
-	{
-		fd = fs.openSync ( this.path, 'r' ) ;
-		for ( i = 0 ; true ; i++ )
-		{
-			var n = fs.readSync ( fd, b, 0, 1, null ) ;
-			if ( n <= 0 )
-			{
-				break ;
-			}
-			var c = b[0] ;
-			if ( c === 0xD )
-			{
-				continue ;
-			}
-			if ( c === 0xA ) // '\n'
-			{
-				var line = buf.toString ( 'utf8' ) ;
-				list.push ( line ) ;
-				buf = buf.slice ( 0, 0 ) ;
-				continue ;
-			}
-	  	buf = Buffer.concat( [ buf, b ] ) ;
-		}
-		if ( buf.length )
-		{
-			var line = buf.toString ( 'utf8' ) ;
-			list.push ( line ) ;
-			buf = buf.slice ( 0, 0 ) ;
-		}
-	}
-	catch ( exc )
-	{
-		if ( fd ) try { fs.close ( fd, function(){} ) } catch ( exc ){}
-	}
-	return list ;
-};
-module.exports = File ;
-if ( require.main === module )
+try
 {
-	let os = require("os");
-	var f = new File ( os.tmpdir(), "x/y/z" ) ;
-	console.log ( "" + f ) ;
-//	f.mkdirs() ;
-
-// 	var start = 0 ;
-// 	var end = -1 ;
-// 	var file = new File ( "x.log" ) ;
-// 	function read()
-// 	{
-// 		var opt = {} ;
-// 		opt.start = start ;
-// 		opt.end = file.length() ;
-// 		var str = fs.createReadStream ( file.path, opt ) ;
-// 		str.on ( "data", function ondata(data)
-// 		{
-// console.log ( "data=" + data ) ;
-// 		} ) ;
-// 		str.on ( "end", ) ;
-// 	}
+return fs.readFileSync ( this.path, 'utf8' )
+         .split ( /\r?\n/ )
+         .filter ( line => line.length > 0 ) ;
 }
+catch ( exc )
+{
+return [] ;
+}
+} ;
+
+module.exports = File ;

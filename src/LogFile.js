@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 
-var Path = require ( "path" ) ;
-var fs   = require ( "fs" ) ;
-var util = require ( "util" ) ;
-var T    = require ( "./Tango" ) ;
+const Path = require ( "path" ) ;
+const fs   = require ( "fs" ) ;
+const util = require ( "util" ) ;
+const T    = require ( "./Tango" ) ;
+
+const SIZE_FACTORS = { M: 1_000_000, K: 1_000 } ;
 
 /**
  * @constructor
  */
-var LogFile = function()
+const LogFile = function()
 {
   this._appName = "" ;
 	this._SizedFile = false ;
@@ -50,7 +52,7 @@ var LogFile = function()
   this._LEVEL_NAME = "info" ;
   this._LogCallback = null ;
   this.LogLevelValueToName = {} ;
-  for ( var key in this.LogLevel )
+  for ( const key in this.LogLevel )
   {
     this.LogLevelValueToName["" + this.LogLevel[key]] = key ;
   }
@@ -58,7 +60,7 @@ var LogFile = function()
 };
 LogFile.prototype.createInstance = function()
 {
-  var nl = new LogFile() ;
+  const nl = new LogFile() ;
   return nl ;
 };
 /**
@@ -67,7 +69,7 @@ LogFile.prototype.createInstance = function()
  */
 LogFile.prototype.setLogger = function ( loggerInterface )
 {
-  var o =
+  const o =
   {
   //   emergency: function ( str ) {}
   // , alert: function ( str ) {}
@@ -79,7 +81,7 @@ LogFile.prototype.setLogger = function ( loggerInterface )
     debug: function ( str ) {}
   // , log: function ( str ) {}
   } ;
-  var li = loggerInterface ;
+  const li = loggerInterface ;
   if ( typeof li.emergency === 'function' ) o.emergency = function ( str ) { li.emergency ( str ) } ;
   if ( typeof li.alert     === 'function' ) o.alert = function ( str ) { li.alert ( str ) } ;
   if ( typeof li.critical  === 'function' ) o.critical = function ( str ) { li.critical ( str ) } ;
@@ -102,29 +104,15 @@ LogFile.prototype.isDEBUG = function()
 {
   return this._LEVEL & this.LogLevel.DEBUG ;
 };
-/**
- * Description
- * @param {} s
- */
-LogFile.prototype.init = function ( s )
+LogFile.prototype._resolveAppName = function ()
 {
-  if ( this._isInitialized ) return ;
-  this._isInitialized = true ;
-  var appName = process.argv[1] ;
-  if ( ! appName )
-  {
-    appName = process.argv[0] ;
-  }
+  let appName = process.argv[1] ;
+  if ( ! appName ) { appName = process.argv[0] ; }
   if ( appName )
   {
     appName = appName.replace ( /\\/g, "/" ) ;
     appName = appName.substring ( appName.lastIndexOf ( "/" ) + 1 ) ;
-    if ( appName.endsWith ( ".js" ) )
-    {
-      appName = appName.substring ( 0, appName.lastIndexOf ( "." ) ) ;
-    }
-    else
-    if ( appName.endsWith ( ".exe" ) )
+    if ( appName.endsWith ( ".js" ) || appName.endsWith ( ".exe" ) )
     {
       appName = appName.substring ( 0, appName.lastIndexOf ( "." ) ) ;
     }
@@ -133,8 +121,158 @@ LogFile.prototype.init = function ( s )
   {
     appName = "NoName" ;
   }
-  var tango_app_str = T.getProperty ( "tango." + appName ) ;
-  var tango_env_str = T.getProperty ( "tango.env" ) ;
+  return appName ;
+} ;
+LogFile.prototype._parseSizeSpec = function ( strMaxSize, strMaxVersion )
+{
+  strMaxVersion = strMaxVersion.trim() ;
+  strMaxSize    = strMaxSize.trim() ;
+  const lastChar = strMaxSize.slice ( -1 ).toUpperCase() ;
+  const factor   = SIZE_FACTORS[lastChar] || 1 ;
+  if ( factor > 1 ) strMaxSize = strMaxSize.slice ( 0, -1 ) ;
+  let maxSize = parseInt ( strMaxSize ) ;
+  if ( isNaN ( maxSize ) )
+  {
+    return { maxSize: 0, maxVersion: 0 } ;
+  }
+  let maxVersion = parseInt ( strMaxVersion ) ;
+  if ( isNaN ( maxVersion ) )
+  {
+    maxSize = 0 ;
+  }
+  maxSize *= factor ;
+  return { maxSize, maxVersion } ;
+} ;
+LogFile.prototype._parseFileValue = function ( val, appName )
+{
+  if ( val.length > 0 && val.charAt ( 0 ) !== ':' )
+  {
+    if ( val.indexOf ( "%" ) >= 0 )
+    {
+      val = val.replace ( "%APPNAME%", appName ) ;
+    }
+    if ( val.indexOf ( "%" ) >= 0 )
+    {
+      val = T.resolve ( val ) ;
+    }
+    const posMaxSize    = val.indexOf ( ":max" ) ;
+    const posMaxVersion = val.indexOf ( ":v" ) ;
+
+    let posMaxSizeEq = -1 ;
+    if ( posMaxSize > 0 ) posMaxSizeEq = val.indexOf ( '=', posMaxSize ) ;
+    let posMaxVersionEq = -1 ;
+    if ( posMaxVersion > 0 ) posMaxVersionEq = val.indexOf ( '=', posMaxVersion ) ;
+
+    let strMaxSize    = null ;
+    let strMaxVersion = null ;
+    if ( posMaxSize > 0 && posMaxVersion > 0 )
+    {
+      if ( posMaxSize > posMaxVersion )
+      {
+        strMaxSize     = val.substring ( posMaxSizeEq+1 ) ;
+        strMaxVersion  = val.substring ( posMaxVersionEq+1, posMaxSize ) ;
+        this._fileName = val.substring ( 0, posMaxVersion ) ;
+      }
+      else
+      {
+        strMaxVersion  = val.substring ( posMaxVersionEq+1 ) ;
+        strMaxSize     = val.substring ( posMaxSizeEq+1, posMaxVersion ) ;
+        this._fileName = val.substring ( 0, posMaxSize ) ;
+      }
+    }
+    else
+    if ( posMaxSize > 0 )
+    {
+      strMaxSize     = val.substring ( posMaxSizeEq+1 ) ;
+      strMaxVersion  = "2" ;
+      this._fileName = val.substring ( 0, posMaxSize ) ;
+    }
+    else
+    if ( posMaxVersion > 0 )
+    {
+      strMaxVersion = val.substring ( posMaxVersionEq+1 ) ;
+      strMaxSize    = "1000000" ;
+      this._fileName   = val.substring ( 0, posMaxVersion ) ;
+    }
+    if ( strMaxSize != null )
+    {
+      const parsed = this._parseSizeSpec ( strMaxSize, strMaxVersion ) ;
+      this._MaxSize    = parsed.maxSize ;
+      this._MaxVersion = parsed.maxVersion ;
+    }
+    else this._fileName = val ;
+  }
+  if ( this._MaxSize > 0 )
+  {
+    this._SizedFile = true ;
+  }
+  else
+  {
+    const VAL = val.toUpperCase() ;
+    if ( VAL.indexOf ( "%DATE%" ) >= 0 )
+    {
+      this._TimedPerDATE = true ;
+      const pos = VAL.indexOf ( "%DATE%" ) ;
+      this._LogFilePrefix = val.substring ( 0, pos ) ;
+      if ( val.length < pos + 6 + 1 ) this._LogFilePostfix = "" ;
+      else this._LogFilePostfix = val.substring ( pos + 6 ) ;
+      this._TimedFile = true ;
+    }
+    else
+    if ( VAL.indexOf ( "%MONTH%" ) >= 0 )
+    {
+      this._TimedPerMONTH = true ;
+      const pos = VAL.indexOf ( "%MONTH%" ) ;
+      this._LogFilePrefix = val.substring ( 0, pos ) ;
+      if ( val.length < pos + "%MONTH%".length + 1 ) this._LogFilePostfix = "" ;
+      else this._LogFilePostfix = val.substring ( pos + 7 ) ;
+      this._TimedFile = true ;
+    }
+    else
+    if ( VAL.indexOf ( "%HOUR%" ) >= 0 )
+    {
+      this._TimedPerHOUR = true ;
+      const pos = VAL.indexOf ( "%HOUR%" ) ;
+      this._LogFilePrefix = val.substring ( 0, pos ) ;
+      if ( val.length < pos + "%HOUR%".length + 1 ) this._LogFilePostfix = "" ;
+      else this._LogFilePostfix = val.substring ( pos + 6 ) ;
+      this._TimedFile = true ;
+    }
+  }
+} ;
+LogFile.prototype._parseLevelValue = function ( val )
+{
+  this._LEVEL = 0 ;
+  let VAL = val.toUpperCase() ;
+  if ( VAL === 'DBG' ) VAL = 'DEBUG' ;
+  const level = this.LogLevel[VAL] ;
+  if ( typeof level === 'undefined' )
+  {
+    this._LEVEL = this.LogLevel.NOTICE ;
+    this._LEVEL_NAME = "notice" ;
+  }
+  else
+  if ( level === 0 )
+  {
+    this._LEVEL = 0x00002000 ;
+  }
+  else
+  {
+    this._LEVEL = level ;
+    this._LEVEL_NAME = val ;
+  }
+} ;
+/**
+ * Description
+ * @param {} s
+ */
+LogFile.prototype.init = function ( s )
+{
+  if ( this._isInitialized ) return ;
+  this._isInitialized = true ;
+  const appName = this._resolveAppName() ;
+  let tango_app_str = T.getProperty ( "tango." + appName ) ;
+  const tango_env_str = T.getProperty ( "tango.env" ) ;
   if ( ! tango_app_str )
   {
     tango_app_str = tango_env_str ;
@@ -143,11 +281,11 @@ LogFile.prototype.init = function ( s )
   if ( ! s ) s = "" ;
   if ( tango_app_str ) s = s + "," + tango_app_str ;
 
-  var str = s ;
-  var initString = str ;
-  var nv = str.split ( "," ) ;
-  var i ;
-  var fileFound = false ;
+  const str = s ;
+  const initString = str ;
+  let nv = str.split ( "," ) ;
+  let i ;
+  let fileFound = false ;
   for ( i = 0 ; i < nv.length ; i++ )
   {
     if ( nv[i].trim().startsWith ( "file" ) )
@@ -160,15 +298,15 @@ LogFile.prototype.init = function ( s )
     tango_app_str += ",file=" + appName + ".log:max=1m:v=4" ;
     nv = tango_app_str.split ( "," ) ;
   }
-  var redirectOutput = 0 ;
+  let redirectOutput = 0 ;
   this._redirect_TEE = false ;
   for ( i = 0 ; i < nv.length ; i++ )
   {
-    var tag = nv[i] ;
+    let tag = nv[i] ;
     tag = tag.trim() ;
-    var pos = tag.indexOf ( '=' ) ;
+    const pos = tag.indexOf ( '=' ) ;
     if ( pos <= 0 ) continue ;
-    var val = tag.substring ( pos + 1 ) ;
+    const val = tag.substring ( pos + 1 ) ;
 
     if ( tag.startsWith ( "appl" ) )
     {
@@ -187,128 +325,7 @@ LogFile.prototype.init = function ( s )
     else
     if ( tag.startsWith ( "file" ) )
     {
-      if ( val.length > 0 && val.charAt ( 0 ) != ':' )
-      {
-        if ( val.indexOf ( "%" ) >= 0 )
-        {
-          val = val.replace ( "%APPNAME%", appName ) ;
-        }
-        if ( val.indexOf ( "%" ) >= 0 )
-        {
-          val = T.resolve ( val ) ;
-        }
-        var posMaxSize    = val.indexOf ( ":max" ) ;
-        var posMaxVersion = val.indexOf ( ":v" ) ;
-
-        var posMaxSizeEq = -1 ;
-        if ( posMaxSize > 0 ) posMaxSizeEq = val.indexOf ( '=', posMaxSize ) ;
-        var posMaxVersionEq = -1 ;
-        if ( posMaxVersion > 0 ) posMaxVersionEq = val.indexOf ( '=', posMaxVersion ) ;
-
-        var strMaxSize  = null ;
-        var strMaxVersion = null ;
-        if ( posMaxSize > 0 && posMaxVersion > 0 )
-        {
-          if ( posMaxSize > posMaxVersion )
-          {
-            strMaxSize     = val.substring ( posMaxSizeEq+1 ) ;
-            strMaxVersion  = val.substring ( posMaxVersionEq+1, posMaxSize ) ;
-            this._fileName = val.substring ( 0, posMaxVersion ) ;
-          }
-          else
-          {
-            strMaxVersion  = val.substring ( posMaxVersionEq+1 ) ;
-            strMaxSize     = val.substring ( posMaxSizeEq+1, posMaxVersion ) ;
-            this._fileName = val.substring ( 0, posMaxSize ) ;
-          }
-        }
-        else
-        if ( posMaxSize > 0 )
-        {
-          strMaxSize     = val.substring ( posMaxSizeEq+1 ) ;
-          strMaxVersion  = "2" ;
-          this._fileName = val.substring ( 0, posMaxSize ) ;
-        }
-        else
-        if ( posMaxVersion > 0 )
-        {
-          strMaxVersion = val.substring ( posMaxVersionEq+1 ) ;
-          strMaxSize  = "1000000" ;
-          this._fileName   = val.substring ( 0, posMaxVersion ) ;
-        }
-        var MaxSizeFactor = 1 ;
-        if ( strMaxSize != null )
-        {
-          strMaxVersion = strMaxVersion.trim() ;
-          strMaxSize  = strMaxSize.trim() ;
-          if (  strMaxSize.endsWith ( "M" )
-             || strMaxSize.endsWith ( "m" )
-             )
-          {
-            strMaxSize  = strMaxSize.substring ( 0, strMaxSize.length-1 ) ;
-            MaxSizeFactor = 1000000 ;
-          }
-          else
-          if (  strMaxSize.endsWith ( "K" )
-             || strMaxSize.endsWith ( "k" )
-             )
-          {
-            strMaxSize  = strMaxSize.substring ( 0, strMaxSize.length-1 ) ;
-            MaxSizeFactor = 1000 ;
-          }
-
-          this._MaxSize = parseInt ( strMaxSize ) ;
-          if ( isNaN ( this._MaxSize) )
-          {
-            this._MaxSize = 0 ;
-            strMaxVersion = "0" ;
-          }
-          this._MaxVersion = parseInt ( strMaxVersion ) ;
-          if ( isNaN ( this._MaxVersion) )
-          {
-            this._MaxSize = 0 ;
-          }
-          this._MaxSize *= MaxSizeFactor ;
-        }
-        else this._fileName = val ;
-      }
-      if ( this._MaxSize > 0 )
-      {
-        this._SizedFile = true ;
-      }
-      else
-      {
-        var VAL = val.toUpperCase() ;
-        if ( VAL.indexOf ( "%DATE%" ) >= 0 )
-        {
-          this._TimedPerDATE = true ;
-          pos = VAL.indexOf ( "%DATE%" ) ;
-          this._LogFilePrefix = val.substring ( 0, pos ) ;
-          if ( val.length < pos + 6 + 1 ) this._LogFilePostfix = "" ;
-          else this._LogFilePostfix = val.substring ( pos + 6 ) ;
-          this._TimedFile = true ;
-        }
-        else
-        if ( VAL.indexOf ( "%MONTH%" ) >= 0 )
-        {
-          _TimedPerMONTH = true ;
-          this.pos = VAL.indexOf ( "%MONTH%" ) ;
-          this._LogFilePrefix = val.substring ( 0, pos ) ;
-          if ( val.length < pos + "%MONTH%".length + 1 ) this._LogFilePostfix = "" ;
-          else this._LogFilePostfix = val.substring ( pos + 7 ) ;
-          this._TimedFile = true ;
-        }
-        else
-        if ( VAL.indexOf ( "%HOUR%" ) >= 0 )
-        {
-          this._TimedPerHOUR = true ;
-          pos = VAL.indexOf ( "%HOUR%" ) ;
-          this._LogFilePrefix = val.substring ( 0, pos ) ;
-          if ( val.length < pos + "%HOUR%".length + 1 ) this._LogFilePostfix = "" ;
-          else this._LogFilePostfix = val.substring ( pos + 6 ) ;
-          this._TimedFile = true ;
-        }
-      }
+      this._parseFileValue ( val, appName ) ;
     }
     else
     if ( tag.startsWith ( "class" ) )
@@ -317,26 +334,7 @@ LogFile.prototype.init = function ( s )
     else
     if ( tag.startsWith ( "level" ) )
     {
-      this._LEVEL = 0 ;
-
-      var VAL = val.toUpperCase() ;
-      if ( VAL === 'DBG' ) VAL = 'DEBUG' ;
-      var level = this.LogLevel[VAL] ;
-      if ( typeof level === 'undefined' )
-      {
-        this._LEVEL = this.LogLevel.NOTICE ;
-        this._LEVEL_NAME = "notice" ;
-      }
-      else
-      if ( level === 0 )
-      {
-        this._LEVEL = 0x00002000 ;
-      }
-      else
-      {
-        this._LEVEL = level ;
-        this._LEVEL_NAME = val ;
-      }
+      this._parseLevelValue ( val ) ;
     }
   }
   if ( ! this._appName )
@@ -347,7 +345,7 @@ LogFile.prototype.init = function ( s )
   {
     this._fileName = this._fileName.trim() ;
     this._fileName = Path.normalize ( this._fileName ) ;
-    if ( this._fileName.length == 0 ) this._fileName = this._appName ;
+    if ( this._fileName.length === 0 ) this._fileName = this._appName ;
     if ( this._fileName.indexOf ( '.' ) < 0 ) this._fileName += ".log" ;
     this._outputToFile = true ;
   }
@@ -359,14 +357,14 @@ LogFile.prototype.init = function ( s )
   {
     this._writeToBuffer ( "Application '" + this._appName + "' initialized with: " + initString + "\n", true ) ;
   }
-};
+} ;
 /**
  * Description
  * @param {} level
  */
 LogFile.prototype.setLevel = function ( level )
 {
-  for ( var n in this.LogLevel )
+  for ( const n in this.LogLevel )
   {
     if ( this.LogLevel[n] === level )
     {
@@ -438,10 +436,10 @@ LogFile.prototype._writeToOutputBuffer = function ( s
       }
     }
   }
-  var dateLen = 0 ;
+  let dateLen = 0 ;
   if ( printTime )
   {
-    var ss = this.getDatePrefix() ;
+    const ss = this.getDatePrefix() ;
     this._out.write ( ss ) ;
     dateLen = ss.length ;
   }
@@ -450,10 +448,10 @@ LogFile.prototype._writeToOutputBuffer = function ( s
     this._out.write ( type + " " ) ;
     dateLen += type.length ;
   }
-  if ( util.isError ( s ) )
+  if ( s instanceof Error )
   {
-    var ttt = s.toString() ;
-    var tt = util.inspect ( s.stack ) ;
+    const ttt = s.toString() ;
+    let tt = util.inspect ( s.stack ) ;
     tt = tt.split ( "\\n" ) ;
     if ( tt.length > 0 )
     {
@@ -489,7 +487,7 @@ LogFile.prototype._writeToOutputBuffer = function ( s
  */
 LogFile.prototype.getDatePrefix = function()
 {
-  var d = new Date() ;
+  const d = new Date() ;
   // return "[" + T.formatDate ( d, "yyyy-MM-ddTHH:mm:ss.SSS" ) + "]" ;
   return "[" + d.toRFC3339String() + "]" ;
 };
@@ -530,13 +528,13 @@ LogFile.prototype.openNewFileIntern = function()
   if ( this._TimedFile )
   {
     // roundDownToDay
-    var m = new Date().getTime() ;
+    let m = new Date().getTime() ;
     m /= 1000 ;
     m *= 1000 ;
 
-    var d = new Date ( m ) ;
-    var d2 ;
-  	var sdf = "yyyy-MM-dd" ;
+    let d = new Date ( m ) ;
+    let d2 ;
+  	let sdf = "yyyy-MM-dd" ;
     if ( this._TimedPerMONTH )
     {
     	d = this._roundDownToMonth ( d ) ;
@@ -560,7 +558,7 @@ LogFile.prototype.openNewFileIntern = function()
 
     this._MaxTime = d2.getTime() ;
 
-    var s = T.formatDate ( d, sdf ) ;
+    const s = T.formatDate ( d, sdf ) ;
 
     this._file = new File ( this._LogFilePrefix + s + this._LogFilePostfix ) ;
     try
@@ -584,12 +582,12 @@ LogFile.prototype.openNewFileIntern = function()
   else
   if ( this._SizedFile )
   {
-    var toBeRemoved = new File ( this._fileName + "_" + this._MaxVersion ) ;
+    const toBeRemoved = new File ( this._fileName + "_" + this._MaxVersion ) ;
     toBeRemoved.remove() ;
-    for ( var i = this._MaxVersion - 1 ; i > 0 ; i-- )
+    for ( let i = this._MaxVersion - 1 ; i > 0 ; i-- )
     {
-      var from = new File ( this._fileName + "_" + i ) ;
-      var to   = new File ( this._fileName + "_" + ( i + 1 ) ) ;
+      const from = new File ( this._fileName + "_" + i ) ;
+      const to   = new File ( this._fileName + "_" + ( i + 1 ) ) ;
       try { from.renameTo ( to ) ; }
       catch ( exc ) { }
     }
@@ -619,8 +617,8 @@ LogFile.prototype._roundDownToMonth = function ( date )
 };
 LogFile.prototype._roundDownToDay = function ( date )
 {
-  var m = date.getTime() ;
-  var d = new Date ( m ) ;
+  const m = date.getTime() ;
+  const d = new Date ( m ) ;
   d.setHours ( 0 ) ;
   d.setMinutes ( 0 ) ;
   d.setSeconds ( 0 ) ;
@@ -629,15 +627,15 @@ LogFile.prototype._roundDownToDay = function ( date )
 };
 LogFile.prototype._addMonth = function ( date, nMonth )
 {
-  var day = date.getDate() ;
-  var month = date.getMonth() ;
-  var year = date.getFullYear() ;
+  let day = date.getDate() ;
+  let month = date.getMonth() ;
+  let year = date.getFullYear() ;
 
-  var factor = 1 ;
+  let factor = 1 ;
   if ( nMonth < 0 ) factor = -1 ;
   nMonth = Math.abs ( nMonth ) ;
-  var dmonth = nMonth % 12 ;
-  var dyear = Math.floor ( nMonth / 12 ) ;
+  const dmonth = nMonth % 12 ;
+  const dyear = Math.floor ( nMonth / 12 ) ;
 
   year = factor * dyear + year ;
 
@@ -653,21 +651,21 @@ LogFile.prototype._addMonth = function ( date, nMonth )
     month -= 12 ;
     year++ ;
   }
-  var d = new Date ( date.getTime() ) ;
+  const d = new Date ( date.getTime() ) ;
   d.setDate ( 1 ) ;
   d.setFullYear ( year ) ;
   d.setMonth ( month ) ;
-  var maxDays = this.getMaxDays ( year, month ) ;
+  const maxDays = this.getMaxDays ( year, month ) ;
   if ( day > maxDays ) day = maxDays ;
   d.setDate ( day ) ;
   return d ;
 };
 LogFile.prototype._addDay = function ( date, nDay )
 {
-  var millis = date.getTime() ;
+  let millis = date.getTime() ;
   millis += nDay * 24 * 60 * 60 * 1000 ;
-  var newDate = new Date ( millis ) ;
-  if ( date.getTimezoneOffset() != newDate.getTimezoneOffset() )
+  let newDate = new Date ( millis ) ;
+  if ( date.getTimezoneOffset() !== newDate.getTimezoneOffset() )
   {
     millis += - ( date.getTimezoneOffset() - newDate.getTimezoneOffset() ) * 60 * 1000 ;
     newDate = new Date ( millis ) ;
@@ -684,18 +682,18 @@ LogFile.prototype.debug = function ( str )
 	if ( ! this._isInitialized ) this.init() ;
 	if ( this._LEVEL > this.LogLevel.DEBUG ) return ;
   if ( this._LogCallback != null ) { this._LogCallback.debug ( str ) ; return ; }
-  var t = T.where ( 1 ) ;
+  let t = T.where ( 1 ) ;
   t = t.replace ( /\\/g, "/") ;
-  var pos1 = t.indexOf ( "(" ) ;
-  var fname = "" ;
+  let pos1 = t.indexOf ( "(" ) ;
+  let fname = "" ;
   if ( pos1 >= 0 )
   {
-    var fname = t.substring ( 0, pos1 ).trim() ;
+    fname = t.substring ( 0, pos1 ).trim() ;
     if ( fname.indexOf ( "at ") === 0 )
     {
       fname = fname.substring ( 3 ) ;
     }
-    var pos2 = t.indexOf ( ")", pos1 ) ;
+    const pos2 = t.indexOf ( ")", pos1 ) ;
     t = t.substring ( pos1 + 1, pos2 ) ;
     pos1 = t.lastIndexOf ( "/" ) ;
     if ( pos1 >= 0 )
@@ -704,7 +702,17 @@ LogFile.prototype.debug = function ( str )
     }
   }
   this._writeToBuffer ( str, true, true, "[DEBUG][" + t + " (" + fname + "())]" ) ;
-};
+} ;
+['info', 'notice', 'warning', 'error', 'critical', 'alert', 'emergency'].forEach ( function ( level )
+{
+  LogFile.prototype[level] = function ( str )
+  {
+    if ( ! this._isInitialized ) this.init() ;
+    if ( this._LEVEL > this.LogLevel[level.toUpperCase()] ) return ;
+    if ( this._LogCallback != null ) { this._LogCallback[level] ( str ) ; return ; }
+    this._writeToBuffer ( str, true, true, '[' + level.toUpperCase() + ']' ) ;
+  } ;
+} ) ;
 /**
  * Description
  * @param {} str
@@ -712,84 +720,11 @@ LogFile.prototype.debug = function ( str )
 LogFile.prototype.print = function ( str )
 {
   this._writeToBuffer ( str, true, false, "" ) ;
-};
+} ;
 LogFile.prototype.eol = function ( str )
 {
   this._writeToBuffer ( str, false, true, "" ) ;
-};
-LogFile.prototype.info = function ( str )
-{
-  if ( ! this._isInitialized ) this.init() ;
-  if ( this._LEVEL > this.LogLevel.INFO ) return ;
-  if ( this._LogCallback != null ) { this._LogCallback.info ( str ) ; return ; }
-  this._writeToBuffer ( str, true, true, "[INFO]" ) ;
-};
-/**
- * Description
- * @param {} str
- */
-LogFile.prototype.notice = function ( str )
-{
-	if ( ! this._isInitialized ) this.init() ;
-	if ( this._LEVEL > this.LogLevel.NOTICE ) return ;
-  if ( this._LogCallback != null ) { this._LogCallback.notice ( str ) ; return ; }
-  this._writeToBuffer ( str, true, true, "[NOTICE]" ) ;
-};
-/**
- * Description
- * @param {} str
- */
-LogFile.prototype.warning = function ( str )
-{
-	if ( ! this._isInitialized ) this.init() ;
-	if ( this._LEVEL > this.LogLevel.WARNING ) return ;
-  if ( this._LogCallback != null ) { this._LogCallback.warning ( str ) ; return ; }
-  this._writeToBuffer ( str, true, true, "[WARNING]" ) ;
-};
-/**
- * Description
- * @param {} str
- */
-LogFile.prototype.error = function ( str )
-{
-  if ( ! this._isInitialized ) this.init() ;
-  if ( this._LEVEL > this.LogLevel.ERROR ) return ;
-  if ( this._LogCallback != null ) { this._LogCallback.error ( str ) ; return ; }
-  this._writeToBuffer ( str, true, true, "[ERROR]" ) ;
-};
-/**
- * Description
- * @param {} str
- */
-LogFile.prototype.critical = function ( str )
-{
-  if ( ! this._isInitialized ) this.init() ;
-  if ( this._LEVEL > this.LogLevel.CRITICAL ) return ;
-  if ( this._LogCallback != null ) { this._LogCallback.critical ( str ) ; return ; }
-  this._writeToBuffer ( str, true, true, "[CRITICAL]" ) ;
-};
-/**
- * Description
- * @param {} str
- */
-LogFile.prototype.alert = function ( str )
-{
-  if ( ! this._isInitialized ) this.init() ;
-  if ( this._LEVEL > this.LogLevel.ALERT ) return ;
-  if ( this._LogCallback != null ) { this._LogCallback.alert ( str ) ; return ; }
-  this._writeToBuffer ( str, true, true, "[ALERT]" ) ;
-};
-/**
- * Description
- * @param {} str
- */
-LogFile.prototype.emergency = function ( str )
-{
-	if ( ! this._isInitialized ) this.init() ;
-	if ( this._LEVEL > this.LogLevel.EMERGENCY ) return ;
-  if ( this._LogCallback != null ) { this._LogCallback.emergency ( str ) ; return ; }
-  this._writeToBuffer ( str, true, true, "[EMERGENCY]" ) ;
-};
+} ;
 
 /**
  * Description
@@ -846,12 +781,11 @@ LogFile.prototype.redirectOutput = function ( channelFlags )
     channelFlags = 3 ;
   }
   this._isRedirected = true ;
-  var thiz = this ;
+  const thiz = this ;
   if ( channelFlags & 1 )
   {
     if ( ! this._oldout )
     {
-      var thiz = this ;
       this.old_console_log = console.log ;
       this.old_console_info = console.info ;
       this.old_console_warn = console.warn ;
@@ -900,7 +834,6 @@ LogFile.prototype.redirectOutput = function ( channelFlags )
     if ( ! this._olderr )
     {
       this._olderr = process.stderr ;
-      var thiz = this ;
       process.__defineGetter__("stderr", function()
       {
         return thiz._out;
@@ -934,7 +867,7 @@ LogFile.prototype.unredirectOutput = function ( channelFlags )
         this.old_console_error = null ;
         this.old_console_warn = null ;
       }
-      var oout = this._oldout ;
+      const oout = this._oldout ;
       this._oldout = null ;
       process.__defineGetter__("stdout", function()
       {
@@ -946,8 +879,8 @@ LogFile.prototype.unredirectOutput = function ( channelFlags )
   {
     if ( this._olderr )
     {
-      var thiz = this ;
-      var oerr = this._olderr ;
+      const thiz = this ;
+      const oerr = this._olderr ;
       this._olderr = null ;
       process.__defineGetter__("stderr", function()
       {
@@ -956,7 +889,7 @@ LogFile.prototype.unredirectOutput = function ( channelFlags )
     }
   }
 };
-var File = function ( path, name )
+const File = function ( path, name )
 {
   if ( path instanceof File )
   {
@@ -991,7 +924,7 @@ File.prototype.exists = function()
 {
   try
   {
-    var st = fs.statSync ( this.toString() ) ;
+    const st = fs.statSync ( this.toString() ) ;
     return true ;
   }
   catch ( exc )
